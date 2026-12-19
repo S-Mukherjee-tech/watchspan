@@ -259,7 +259,9 @@ export default function App() {
           throw new Error(
             payload && typeof payload.error === 'string'
               ? payload.error
-              : 'Could not analyze that playlist. Please check the link and try again.'
+              : res.status === 404 || res.status === 405
+                ? 'The playlist analyzer service is unavailable on this deployment. Please redeploy with the API routes enabled.'
+                : 'Could not analyze that playlist. Please check the link and try again.'
           );
         }
 

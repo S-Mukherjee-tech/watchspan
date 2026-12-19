@@ -1107,6 +1107,201 @@ async function fetchViaPublicPage(playlistId: string): Promise<ServerPlaylistAna
   });
 }
 
+async function fetchViaInnerTubeBrowse(playlistId: string): Promise<ServerPlaylistAnalysis> {
+  const apiResText = await fetchTextWithLimit(
+    'https://www.youtube.com/youtubei/v1/browse',
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'User-Agent': USER_AGENT,
+        'Accept-Language': 'en-US,en;q=0.9',
+        'Origin': 'https://www.youtube.com',
+        'Referer': `https://www.youtube.com/playlist?list=${encodeURIComponent(playlistId)}`,
+      },
+      body: JSON.stringify({
+        context: {
+          client: {
+            clientName: 'WEB',
+            clientVersion: '2.20250101.00.00',
+            hl: 'en',
+            gl: 'US',
+          },
+        },
+        browseId: `VL${playlistId}`,
+      }),
+    },
+    MAX_JSON_BYTES
+  );
+
+  const root = JSON.parse(apiResText) as Record<string, unknown>;
+  const alerts = (root as { alerts?: Array<{ alertRenderer?: { type?: string; text?: unknown } }> }).alerts;
+  if (Array.isArray(alerts)) {
+    for (const a of alerts) {
+      const type = a?.alertRenderer?.type;
+      const text = readText(a?.alertRenderer?.text);
+      if (type === 'ERROR' || /does not exist|private|unavailable/i.test(text)) {
+        throw new UserInputError(
+          text || 'This playlist is private, unavailable, or does not exist.',
+          404
+        );
+      }
+    }
+  }
+
+  const metadata = (root.metadata as Record<string, unknown> | undefined)
+    ?.playlistMetadataRenderer as Record<string, unknown> | undefined;
+  let title = (typeof metadata?.title === 'string' && metadata.title) || '';
+  let channelTitle = '';
+  let thumbnail: string | null = null;
+  let listedCount = 0;
+
+  const pageHeader = findObjectByKey(root.header, 'pageHeaderViewModel') as Record<string, unknown> | null;
+  if (pageHeader) {
+    if (!title) {
+      const titleObj = pageHeader.title as { dynamicTextViewModel?: { text?: { content?: string } } } | undefined;
+      if (titleObj?.dynamicTextViewModel?.text?.content) {
+        title = titleObj.dynamicTextViewModel.text.content;
+      }
+    }
+    const metaRows = (
+      pageHeader.metadata as {
+        contentMetadataViewModel?: {
+          metadataRows?: Array<{ metadataParts?: Array<{ text?: { content?: string } }> }>;
+        };
+      } | undefined
+    )?.contentMetadataViewModel?.metadataRows;
+    if (Array.isArray(metaRows)) {
+      for (const row of metaRows) {
+        for (const part of row.metadataParts || []) {
+          const content = part?.text?.content?.trim() || '';
+          if (!channelTitle && content && !/video|view|updated|playlist|public|unlisted/i.test(content)) {
+            channelTitle = content.replace(/^by\s+/i, '');
+          }
+          if (listedCount === 0 && /video/i.test(content)) {
+            listedCount = parseLooseCount(content);
+          }
+        }
+      }
+    }
+  }
+
+  const sidebarInfo = findObjectByKey(root.sidebar, 'playlistSidebarPrimaryInfoRenderer') as Record<
+    string,
+    unknown
+  > | null;
+  if (sidebarInfo) {
+    if (!title) title = readText(sidebarInfo.title).trim();
+    const thumbRend = (sidebarInfo.thumbnailRenderer as Record<string, unknown> | undefined)
+      ?.playlistVideoThumbnailRenderer as Record<string, unknown> | undefined;
+    const thumbObj = thumbRend?.thumbnail as { thumbnails?: unknown } | undefined;
+    thumbnail = pickBestThumbnail(thumbObj?.thumbnails);
+  }
+
+  const videoListRenderer = findObjectByKey(
+    root.contents,
+    'playlistVideoListRenderer'
+  ) as { contents?: unknown[] } | null;
+  const itemSectionRenderer = !videoListRenderer
+    ? (findObjectByKey(root.contents, 'itemSectionRenderer') as { contents?: unknown[] } | null)
+    : null;
+  const initialItems = Array.isArray(videoListRenderer?.contents)
+    ? videoListRenderer.contents
+    : Array.isArray(itemSectionRenderer?.contents)
+      ? itemSectionRenderer.contents
+      : null;
+
+  if (!initialItems) {
+    throw new UserInputError(
+      'This playlist appears to be empty, private, or formatted in an unsupported way.',
+      404
+    );
+  }
+
+  const firstPage = parsePlaylistItems(initialItems, 0);
+  const allVideos: ServerPlaylistVideo[] = [...firstPage.videos];
+  let unavailableCount = firstPage.unavailableCount;
+  let continuationToken = firstPage.continuationToken;
+  let truncated = false;
+  let pagesFetched = 1;
+
+  while (continuationToken && allVideos.length < MAX_VIDEOS && pagesFetched < 6) {
+    try {
+      const contText = await fetchTextWithLimit(
+        'https://www.youtube.com/youtubei/v1/browse',
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'User-Agent': USER_AGENT,
+            'Accept-Language': 'en-US,en;q=0.9',
+            'Origin': 'https://www.youtube.com',
+          },
+          body: JSON.stringify({
+            context: {
+              client: {
+                clientName: 'WEB',
+                clientVersion: '2.20250101.00.00',
+                hl: 'en',
+                gl: 'US',
+              },
+            },
+            continuation: continuationToken,
+          }),
+        },
+        MAX_JSON_BYTES
+      );
+      const contJson = JSON.parse(contText) as {
+        onResponseReceivedActions?: Array<{
+          appendContinuationItemsAction?: { continuationItems?: unknown[] };
+        }>;
+      };
+      const items =
+        contJson.onResponseReceivedActions?.[0]?.appendContinuationItemsAction?.continuationItems;
+      if (!Array.isArray(items) || items.length === 0) break;
+
+      const parsed = parsePlaylistItems(items, allVideos.length);
+      for (const vid of parsed.videos) {
+        if (allVideos.length >= MAX_VIDEOS) {
+          truncated = true;
+          break;
+        }
+        allVideos.push(vid);
+      }
+      unavailableCount += parsed.unavailableCount;
+      continuationToken = truncated ? null : parsed.continuationToken;
+      pagesFetched++;
+    } catch {
+      break;
+    }
+  }
+
+  if (continuationToken && allVideos.length >= MAX_VIDEOS) {
+    truncated = true;
+  }
+
+  if (allVideos.length === 0) {
+    throw new UserInputError('No playable public videos were found in this playlist.', 404);
+  }
+
+  const missingViewsCount = allVideos.filter((v) => v.views === null).length;
+  if (missingViewsCount > 0 && (missingViewsCount === allVideos.length || missingViewsCount <= 20)) {
+    await enrichMissingViewCounts(allVideos);
+  }
+
+  return finalizeAnalysis({
+    playlistId,
+    title: title || 'YouTube Playlist',
+    channelTitle: channelTitle || allVideos[0]?.author || 'YouTube Creator',
+    thumbnail: thumbnail || allVideos[0]?.thumbnail || null,
+    listedCount,
+    unavailableCount,
+    truncated,
+    videos: allVideos,
+    dataSource: 'youtube-public',
+  });
+}
+
 export async function analyzeYouTubePlaylist(rawUrl: string): Promise<ServerPlaylistAnalysis> {
   const playlistId = extractPlaylistId(rawUrl);
   const cached = getCached(playlistId);
@@ -1120,10 +1315,20 @@ export async function analyzeYouTubePlaylist(rawUrl: string): Promise<ServerPlay
       result = await fetchViaYouTubeDataApi(playlistId, apiKey);
     } catch (err) {
       if (err instanceof UserInputError) throw err;
-      result = await fetchViaPublicPage(playlistId);
+      try {
+        result = await fetchViaPublicPage(playlistId);
+      } catch (pageErr) {
+        if (pageErr instanceof UserInputError && pageErr.status === 404) throw pageErr;
+        result = await fetchViaInnerTubeBrowse(playlistId);
+      }
     }
   } else {
-    result = await fetchViaPublicPage(playlistId);
+    try {
+      result = await fetchViaPublicPage(playlistId);
+    } catch (pageErr) {
+      if (pageErr instanceof UserInputError && pageErr.status === 404) throw pageErr;
+      result = await fetchViaInnerTubeBrowse(playlistId);
+    }
   }
 
   setCached(playlistId, result);
