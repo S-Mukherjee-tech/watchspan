@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="8" y1="6" x2="56" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#172546" />
+      <stop offset="55%" stop-color="#0b1224" />
+      <stop offset="100%" stop-color="#060a16" />
+    </linearGradient>
+    <linearGradient id="ring" x1="12" y1="12" x2="52" y2="52" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#7dd3fc" />
+      <stop offset="50%" stop-color="#0a84ff" />
+      <stop offset="100%" stop-color="#6366f1" />
+    </linearGradient>
+    <linearGradient id="play" x1="25" y1="21" x2="43" y2="41" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff" />
+      <stop offset="100%" stop-color="#bae6fd" />
+    </linearGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="0" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.45" />
+      <stop offset="100%" stop-color="#38bdf8" stop-opacity="0.22" />
+    </linearGradient>
+  </defs>
+
+  <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#bg)" />
+  <rect x="2.75" y="2.75" width="58.5" height="58.5" rx="15.25" stroke="url(#rim)" stroke-width="1.5" />
+
+  <!-- Subtle background duration track -->
+  <circle cx="32" cy="32" r="18" stroke="#ffffff" stroke-opacity="0.14" stroke-width="4.5" />
+
+  <!-- Active luminous progress arc -->
+  <path
+    d="M 32 14 A 18 18 0 1 1 16.4 41"
+    stroke="url(#ring)"
+    stroke-width="4.5"
+    stroke-linecap="round"
+  />
+
+  <!-- Crisp tick dot at start -->
+  <circle cx="32" cy="14" r="2.6" fill="#e0f2fe" />
+
+  <!-- Rounded play icon -->
+  <path
+    d="M 27.6 24.4 C 27.6 22.9 29.25 22 30.5 22.75 L 40.3 28.85 C 41.5 29.6 41.5 31.35 40.3 32.1 L 30.5 38.2 C 29.25 38.95 27.6 38.05 27.6 36.55 Z"
+    fill="url(#play)"
+    transform="translate(0 1.5)"
+  />
+</svg>

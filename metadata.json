@@ -1,0 +1,6 @@
+{
+  "name": "PlayLength",
+  "description": "Analyze any YouTube playlist for total duration, average video length, most popular video, playback speed times, visual insights, and clean exports.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
