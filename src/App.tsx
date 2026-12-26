@@ -11,6 +11,7 @@ import {
   Moon,
   Palette,
   RefreshCw,
+  Snowflake,
   Sun,
   X,
 } from 'lucide-react';
@@ -27,6 +28,8 @@ import { SiteFooter } from './components/SiteFooter';
 import { SpeedLab } from './components/SpeedLab';
 import { ThemePopover } from './components/ThemePopover';
 import { VideoExplorer } from './components/VideoExplorer';
+import { HolidayLightsGarland, SnowCapAccent } from './components/WinterDecorations';
+import { WinterOverlay } from './components/WinterOverlay';
 import { SAMPLE_PLAYLISTS } from './data/samples';
 import type {
   ActiveTab,
@@ -61,6 +64,7 @@ const STORAGE_KEYS = {
   backdropStyle: 'playlength_backdrop_style',
   history: 'playlength_history_v1',
   speed: 'playlength_speed',
+  winterMode: 'playlength_winter_mode',
 };
 
 const NAV_TABS: Array<{ id: ActiveTab; label: string }> = [
@@ -125,6 +129,10 @@ export default function App() {
       : 'glass';
   });
   const [themeOpen, setThemeOpen] = useState(false);
+  const [winterMode, setWinterMode] = useState<boolean>(() => {
+    const saved = readStorage<'on' | 'off'>(STORAGE_KEYS.winterMode, 'on');
+    return saved !== 'off';
+  });
 
   const [systemDark, setSystemDark] = useState<boolean>(() =>
     typeof window !== 'undefined' && window.matchMedia
@@ -169,6 +177,15 @@ export default function App() {
     mq.addEventListener('change', onChange);
     return () => mq.removeEventListener('change', onChange);
   }, []);
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('winter-season', winterMode);
+    try {
+      localStorage.setItem(STORAGE_KEYS.winterMode, winterMode ? 'on' : 'off');
+    } catch {
+      // Ignore storage quota issues
+    }
+  }, [winterMode]);
 
   useEffect(() => {
     applyThemeToDocument(themeMode, activeAccent, activeSecondary, glassIntensity);
@@ -385,9 +402,15 @@ export default function App() {
           styleMode={backdropStyle}
         />
 
+        {/* Soft seasonal winter snowfall (sits behind frosted glass cards) */}
+        <WinterOverlay enabled={winterMode} isDark={isDark} />
+
         {/* Floating macOS Liquid Glass Bar (3-zone contract) */}
         <div className="no-print sticky top-0 z-40 px-3 pt-3 sm:px-6 sm:pt-4">
-          <header className="liquid-nav-capsule mx-auto flex h-[56px] max-w-[1200px] items-center justify-between gap-3 rounded-full px-4 sm:h-[60px] sm:px-5 lg:gap-8">
+          <div className="relative mx-auto max-w-[1200px]">
+            {winterMode && <SnowCapAccent compact />}
+            {winterMode && <HolidayLightsGarland isDark={isDark} />}
+            <header className="liquid-nav-capsule relative flex h-[56px] w-full items-center justify-between gap-3 rounded-full px-4 sm:h-[60px] sm:px-5 lg:gap-8">
             {/* Zone 1: Brand mark & wordmark */}
             <button
               type="button"
@@ -457,10 +480,15 @@ export default function App() {
                 Theme
               </button>
             </div>
-          </header>
+            </header>
+          </div>
 
           {/* Compact mobile tab strip */}
-          <div className="liquid-panel-subtle mx-auto mt-2 flex max-w-[1200px] items-center gap-1 overflow-x-auto rounded-full p-1 md:hidden">
+          <div
+            className={`liquid-panel-subtle mx-auto flex max-w-[1200px] items-center gap-1 overflow-x-auto rounded-full p-1 md:hidden ${
+              winterMode ? 'mt-5' : 'mt-2'
+            }`}
+          >
             {NAV_TABS.map((tab) => {
               const disabled = !analysis && tab.id !== 'overview' && tab.id !== 'history';
               const active = activeTab === tab.id;
@@ -505,10 +533,12 @@ export default function App() {
           onGlassIntensityChange={setGlassIntensity}
           backdropStyle={backdropStyle}
           onBackdropStyleChange={setBackdropStyle}
+          winterMode={winterMode}
+          onWinterModeChange={setWinterMode}
         />
 
         <main
-          className={`mx-auto flex w-full max-w-[1200px] flex-1 flex-col px-4 pb-16 sm:px-6 lg:px-8 ${
+          className={`relative z-10 mx-auto flex w-full max-w-[1200px] flex-1 flex-col px-4 pb-16 sm:px-6 lg:px-8 ${
             !analysis && !loading && activeTab !== 'history'
               ? 'justify-center pt-12 sm:pt-16'
               : 'pt-8 sm:pt-10'
@@ -530,6 +560,16 @@ export default function App() {
                   transition={VIEW_TRANSITION}
                   className="mb-9"
                 >
+                  {winterMode && (
+                    <div className="mb-5 flex justify-center">
+                      <span className="inline-flex items-center gap-2 rounded-full border border-sky-300/40 bg-sky-50/75 px-3.5 py-1.5 text-xs font-medium text-sky-900 shadow-sm backdrop-blur-md dark:border-sky-200/25 dark:bg-sky-200/10 dark:text-sky-100">
+                        <Snowflake className="h-3.5 w-3.5 text-sky-500 animate-[spin_16s_linear_infinite] dark:text-sky-300" />
+                        <span>Season&apos;s Greetings</span>
+                        <span aria-hidden="true" className="opacity-45">·</span>
+                        <span className="text-amber-700 dark:text-amber-200">Happy New Year 2027</span>
+                      </span>
+                    </div>
+                  )}
                   <h1
                     className="mx-auto max-w-[680px] font-display text-[clamp(2.45rem,5.2vw,4rem)] font-bold leading-[1.05] tracking-[-0.036em] text-slate-950 dark:text-white"
                     style={{ textWrap: 'balance' }}
@@ -551,6 +591,7 @@ export default function App() {
               }}
               className="liquid-panel-strong flex flex-col gap-2 rounded-[28px] p-2 sm:flex-row sm:items-center sm:rounded-full"
             >
+              {winterMode && <SnowCapAccent />}
               <div className="relative flex flex-1 items-center">
                 <Link2 className="pointer-events-none ml-4 h-4 w-4 shrink-0 text-slate-500 dark:text-slate-400" />
                 <input
@@ -793,7 +834,7 @@ export default function App() {
                   className="space-y-6"
                 >
                   {/* Playlist Header Card */}
-                  <section className="liquid-panel relative z-20 flex flex-col gap-5 rounded-[32px] p-5 sm:flex-row sm:items-center sm:p-6">
+                  <section className="liquid-panel relative z-[35] flex flex-col gap-5 rounded-[32px] p-5 sm:flex-row sm:items-center sm:p-6">
                     <PlaylistImage
                       src={analysis.thumbnail}
                       alt={analysis.title}

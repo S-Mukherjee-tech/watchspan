@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'framer-motion';
-import { Check, Grid3x3, Layers, Minus, Monitor, Moon, Sun, Waves, X } from 'lucide-react';
+import { Check, Grid3x3, Layers, Minus, Monitor, Moon, Snowflake, Sun, Waves, X } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import type { BackdropStyle, GlassIntensity, ThemeMode } from '../types/playlist';
 import { THEME_PRESETS } from '../utils/theme';
@@ -17,6 +17,8 @@ interface ThemePopoverProps {
   onGlassIntensityChange: (intensity: GlassIntensity) => void;
   backdropStyle: BackdropStyle;
   onBackdropStyleChange: (style: BackdropStyle) => void;
+  winterMode: boolean;
+  onWinterModeChange: (enabled: boolean) => void;
 }
 
 const MODE_OPTIONS: Array<{ id: ThemeMode; label: string; icon: typeof Sun }> = [
@@ -58,6 +60,8 @@ export function ThemePopover({
   onGlassIntensityChange,
   backdropStyle,
   onBackdropStyleChange,
+  winterMode,
+  onWinterModeChange,
 }: ThemePopoverProps) {
   const panelRef = useRef<HTMLDivElement>(null);
 
@@ -282,6 +286,53 @@ export function ThemePopover({
               })}
             </div>
           </div>
+
+          <div className="my-3.5 h-px bg-slate-900/[0.07] dark:bg-white/[0.09]" />
+
+          {/* Seasonal Winter Snowfall toggle */}
+          <button
+            type="button"
+            role="switch"
+            aria-checked={winterMode}
+            onClick={() => onWinterModeChange(!winterMode)}
+            className="flex w-full items-center justify-between gap-3 rounded-2xl px-2.5 py-2 text-left transition-colors hover:bg-slate-900/[0.045] dark:hover:bg-white/[0.06]"
+          >
+            <span className="flex items-center gap-2.5">
+              <span
+                className={`flex h-7 w-7 items-center justify-center rounded-full transition-colors ${
+                  winterMode
+                    ? 'bg-sky-400/20 text-sky-600 dark:bg-sky-300/20 dark:text-sky-200'
+                    : 'bg-slate-900/[0.06] text-slate-500 dark:bg-white/[0.08] dark:text-slate-400'
+                }`}
+              >
+                <Snowflake className={`h-3.5 w-3.5 ${winterMode ? 'animate-[spin_14s_linear_infinite]' : ''}`} />
+              </span>
+              <span className="leading-tight">
+                <span className="block text-xs font-medium text-slate-800 dark:text-slate-100">
+                  Winter snowfall
+                </span>
+                <span className="block text-[10px] text-slate-500 dark:text-slate-400">
+                  Seasonal frost &amp; drifting snow
+                </span>
+              </span>
+            </span>
+
+            <span
+              className={`relative flex h-6 w-10 shrink-0 items-center rounded-full p-0.5 transition-colors duration-200 ${
+                winterMode
+                  ? 'bg-sky-500 dark:bg-sky-400'
+                  : 'bg-slate-900/15 dark:bg-white/15'
+              }`}
+            >
+              <motion.span
+                layout
+                transition={SPRING}
+                className={`h-5 w-5 rounded-full bg-white shadow-sm ${
+                  winterMode ? 'ml-auto' : 'mr-auto'
+                }`}
+              />
+            </span>
+          </button>
         </motion.div>
       )}
     </AnimatePresence>
