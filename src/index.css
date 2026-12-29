@@ -6,7 +6,7 @@
   --font-display: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, ui-sans-serif, system-ui, sans-serif;
   --font-sans: "DM Sans", -apple-system, BlinkMacSystemFont, ui-sans-serif, system-ui, sans-serif;
   --font-num: "Inter", "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
 :root {
@@ -148,6 +148,11 @@
 
   .dark body {
     letter-spacing: 0.008em;
+  }
+
+  footer {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 240px;
   }
 
   h1, h2, h3, h4, .font-display {

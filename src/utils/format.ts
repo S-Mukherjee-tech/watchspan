@@ -78,6 +78,7 @@ export function safeYoutubeUrl(raw: string): string | null {
   try {
     const u = new URL(raw);
     if (u.protocol !== 'https:' && u.protocol !== 'http:') return null;
+    if (u.username || u.password) return null;
     const host = u.hostname.toLowerCase();
     if (
       host === 'www.youtube.com' ||
@@ -224,6 +225,18 @@ export function buildCsvReport(
     .join('\r\n');
 }
 
+function escapeMarkdownLabel(text: string): string {
+  return text
+    .replace(/\\/g, '\\\\')
+    .replace(/\|/g, '\\|')
+    .replace(/\[/g, '\\[')
+    .replace(/\]/g, '\\]')
+    .replace(/\(/g, '\\(')
+    .replace(/\)/g, '\\)')
+    .replace(/[\r\n]+/g, ' ')
+    .trim();
+}
+
 export function buildMarkdownReport(
   analysis: PlaylistAnalysis,
   selectedVideos: PlaylistVideo[],
@@ -234,9 +247,12 @@ export function buildMarkdownReport(
     .filter((v, i, arr) => arr.findIndex((x) => Math.abs(x - v) < 0.01) === i)
     .sort((a, b) => a - b);
 
+  const safePlaylistUrl = safeYoutubeUrl(analysis.playlistUrl);
+  const playlistLink = safePlaylistUrl ? ` · [Open Playlist](${safePlaylistUrl})` : '';
+
   const lines: string[] = [
-    `# ${analysis.title}`,
-    `By **${analysis.channelTitle}** · [Open Playlist](${analysis.playlistUrl})`,
+    `# ${escapeMarkdownLabel(analysis.title)}`,
+    `By **${escapeMarkdownLabel(analysis.channelTitle)}**${playlistLink}`,
     '',
     '## Summary',
     `- **Videos Included:** ${stats.totalVideos}`,
@@ -246,8 +262,11 @@ export function buildMarkdownReport(
   ];
 
   if (stats.mostPopularVideo) {
+    const popularTitle = escapeMarkdownLabel(stats.mostPopularVideo.title);
+    const popularUrl = safeYoutubeUrl(stats.mostPopularVideo.url);
+    const popularRef = popularUrl ? `[${popularTitle}](${popularUrl})` : popularTitle;
     lines.push(
-      `- **Most Popular Video:** [${stats.mostPopularVideo.title}](${stats.mostPopularVideo.url}) (${formatCompactNumber(stats.mostPopularVideo.views)} views)`
+      `- **Most Popular Video:** ${popularRef} (${formatCompactNumber(stats.mostPopularVideo.views)} views)`
     );
   }
 
@@ -268,9 +287,11 @@ export function buildMarkdownReport(
 
   lines.push('', '## Videos', '| # | Title | Duration | Views |', '| :--- | :--- | :--- | :--- |');
   for (const v of selectedVideos.slice(0, 100)) {
-    const cleanTitle = v.title.replace(/\|/g, '\\|');
+    const cleanTitle = escapeMarkdownLabel(v.title);
+    const safeVideoUrl = safeYoutubeUrl(v.url);
+    const titleCell = safeVideoUrl ? `[${cleanTitle}](${safeVideoUrl})` : cleanTitle;
     lines.push(
-      `| ${v.index} | [${cleanTitle}](${v.url}) | ${formatClock(v.durationSeconds)} | ${formatCompactNumber(v.views)} |`
+      `| ${v.index} | ${titleCell} | ${formatClock(v.durationSeconds)} | ${formatCompactNumber(v.views)} |`
     );
   }
   if (selectedVideos.length > 100) {

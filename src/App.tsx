@@ -14,10 +14,9 @@ import {
   Sun,
   X,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AmbientBackdrop } from './components/AmbientBackdrop';
 import { BrandLogo } from './components/BrandLogo';
-import { ChartsPanel } from './components/ChartsPanel';
 import { ExportMenu } from './components/ExportMenu';
 import { HistoryPanel } from './components/HistoryPanel';
 import { LegalModal, type LegalSectionId } from './components/LegalModal';
@@ -26,8 +25,14 @@ import { PlaylistImage } from './components/PlaylistImage';
 import { SiteFooter } from './components/SiteFooter';
 import { SpeedLab } from './components/SpeedLab';
 import { ThemePopover } from './components/ThemePopover';
-import { VideoExplorer } from './components/VideoExplorer';
 import { SAMPLE_PLAYLISTS } from './data/samples';
+
+const ChartsPanel = lazy(() =>
+  import('./components/ChartsPanel').then((mod) => ({ default: mod.ChartsPanel }))
+);
+const VideoExplorer = lazy(() =>
+  import('./components/VideoExplorer').then((mod) => ({ default: mod.VideoExplorer }))
+);
 import type {
   ActiveTab,
   BackdropStyle,
@@ -92,12 +97,60 @@ function readStorage<T extends string>(key: string, fallback: T): T {
   }
 }
 
+const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
+
+function sanitizeHexColor(value: unknown, fallback = '#0a84ff'): string {
+  return typeof value === 'string' && HEX_COLOR_RE.test(value.trim()) ? value.trim() : fallback;
+}
+
+function isValidHistoryEntry(item: unknown): item is HistoryEntry {
+  if (!item || typeof item !== 'object') return false;
+  const entry = item as Record<string, unknown>;
+  if (
+    typeof entry.playlistId !== 'string' ||
+    !entry.playlistId.trim() ||
+    typeof entry.playlistUrl !== 'string' ||
+    !safeYoutubeUrl(entry.playlistUrl) ||
+    typeof entry.title !== 'string' ||
+    typeof entry.channelTitle !== 'string' ||
+    typeof entry.totalVideos !== 'number' ||
+    !Number.isFinite(entry.totalVideos) ||
+    entry.totalVideos < 0 ||
+    typeof entry.totalDurationSeconds !== 'number' ||
+    !Number.isFinite(entry.totalDurationSeconds) ||
+    entry.totalDurationSeconds < 0 ||
+    typeof entry.analyzedAt !== 'string'
+  ) {
+    return false;
+  }
+  const data = entry.data as Record<string, unknown> | null | undefined;
+  if (!data || typeof data !== 'object' || !Array.isArray(data.videos)) {
+    return false;
+  }
+  if (typeof data.playlistUrl !== 'string' || !safeYoutubeUrl(data.playlistUrl)) {
+    return false;
+  }
+  return data.videos.every(
+    (v) =>
+      v &&
+      typeof v === 'object' &&
+      typeof (v as { id?: unknown }).id === 'string' &&
+      typeof (v as { title?: unknown }).title === 'string' &&
+      typeof (v as { durationSeconds?: unknown }).durationSeconds === 'number' &&
+      Number.isFinite((v as { durationSeconds: number }).durationSeconds) &&
+      (v as { durationSeconds: number }).durationSeconds >= 0 &&
+      typeof (v as { url?: unknown }).url === 'string' &&
+      Boolean(safeYoutubeUrl((v as { url: string }).url))
+  );
+}
+
 function readHistory(): HistoryEntry[] {
   try {
     const raw = localStorage.getItem(STORAGE_KEYS.history);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.slice(0, 12) : [];
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(isValidHistoryEntry).slice(0, 12);
   } catch {
     return [];
   }
@@ -112,7 +165,7 @@ export default function App() {
     readStorage(STORAGE_KEYS.accentId, 'glacier')
   );
   const [customAccent, setCustomAccent] = useState<string>(() =>
-    readStorage(STORAGE_KEYS.customAccent, '#0a84ff')
+    sanitizeHexColor(readStorage(STORAGE_KEYS.customAccent, '#0a84ff'))
   );
   const [glassIntensity, setGlassIntensity] = useState<GlassIntensity>(() => {
     const saved = readStorage<GlassIntensity>(STORAGE_KEYS.glassIntensity, 'liquid');
@@ -1020,15 +1073,17 @@ export default function App() {
                         </div>
                       </div>
 
-                      <ChartsPanel
-                        videos={selectedVideos}
-                        totalDurationSeconds={stats.totalDurationSeconds}
-                        speed={speed}
-                        accent={activeAccent}
-                        secondary={activeSecondary}
-                        isDark={isDark}
-                        showAll={false}
-                      />
+                      <Suspense fallback={<DeferredPanelFallback heightClass="h-[340px]" />}>
+                        <ChartsPanel
+                          videos={selectedVideos}
+                          totalDurationSeconds={stats.totalDurationSeconds}
+                          speed={speed}
+                          accent={activeAccent}
+                          secondary={activeSecondary}
+                          isDark={isDark}
+                          showAll={false}
+                        />
+                      </Suspense>
 
                       <div className="no-print flex flex-wrap items-center justify-end gap-3">
                         <button
@@ -1117,27 +1172,31 @@ export default function App() {
                   )}
 
                   {activeTab === 'insights' && (
-                    <ChartsPanel
-                      videos={selectedVideos}
-                      totalDurationSeconds={stats.totalDurationSeconds}
-                      speed={speed}
-                      accent={activeAccent}
-                      secondary={activeSecondary}
-                      isDark={isDark}
-                      showAll
-                    />
+                    <Suspense fallback={<DeferredPanelFallback heightClass="h-[520px]" />}>
+                      <ChartsPanel
+                        videos={selectedVideos}
+                        totalDurationSeconds={stats.totalDurationSeconds}
+                        speed={speed}
+                        accent={activeAccent}
+                        secondary={activeSecondary}
+                        isDark={isDark}
+                        showAll
+                      />
+                    </Suspense>
                   )}
 
                   {activeTab === 'videos' && (
-                    <VideoExplorer
-                      videos={analysis.videos}
-                      excludedIds={excludedIds}
-                      onToggleVideo={handleToggleVideo}
-                      onIncludeAll={() => setExcludedIds(new Set())}
-                      onSelectRange={handleSelectRange}
-                      speed={speed}
-                      hasViewData={analysis.hasViewData}
-                    />
+                    <Suspense fallback={<DeferredPanelFallback heightClass="h-[440px]" />}>
+                      <VideoExplorer
+                        videos={analysis.videos}
+                        excludedIds={excludedIds}
+                        onToggleVideo={handleToggleVideo}
+                        onIncludeAll={() => setExcludedIds(new Set())}
+                        onSelectRange={handleSelectRange}
+                        speed={speed}
+                        hasViewData={analysis.hasViewData}
+                      />
+                    </Suspense>
                   )}
                 </motion.div>
               )}
@@ -1242,6 +1301,20 @@ function ExtremeRow({
           <ExternalLink className="h-3.5 w-3.5" />
         </a>
       )}
+    </div>
+  );
+}
+
+function DeferredPanelFallback({ heightClass }: { heightClass: string }) {
+  return (
+    <div
+      className={`liquid-panel ${heightClass} rounded-[32px] p-6 sm:p-7`}
+      aria-busy="true"
+      aria-label="Loading section"
+    >
+      <div className="skeleton-shimmer h-5 w-44 rounded-full" />
+      <div className="skeleton-shimmer mt-2.5 h-3.5 w-64 rounded-full" />
+      <div className="skeleton-shimmer mt-6 h-[calc(100%-76px)] w-full rounded-2xl" />
     </div>
   );
 }

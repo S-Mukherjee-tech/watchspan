@@ -104,6 +104,7 @@ function SculptedGlassLayer({
     let ty = 0;
     let cx = 0;
     let cy = 0;
+    let running = !document.hidden;
 
     const onMove = (e: PointerEvent) => {
       tx = (e.clientX / Math.max(1, window.innerWidth) - 0.5) * -20;
@@ -111,6 +112,10 @@ function SculptedGlassLayer({
     };
 
     const tick = (now: number) => {
+      if (!running) {
+        rafId = 0;
+        return;
+      }
       const t = now * 0.00018;
       const driftX = Math.sin(t) * 8;
       const driftY = Math.cos(t * 0.78) * 6;
@@ -123,12 +128,27 @@ function SculptedGlassLayer({
       rafId = requestAnimationFrame(tick);
     };
 
+    const onVisibility = () => {
+      running = !document.hidden;
+      if (running && !rafId) {
+        rafId = requestAnimationFrame(tick);
+      } else if (!running && rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    };
+
     window.addEventListener('pointermove', onMove, { passive: true });
-    rafId = requestAnimationFrame(tick);
+    document.addEventListener('visibilitychange', onVisibility);
+    if (running) {
+      rafId = requestAnimationFrame(tick);
+    }
 
     return () => {
+      running = false;
       cancelAnimationFrame(rafId);
       window.removeEventListener('pointermove', onMove);
+      document.removeEventListener('visibilitychange', onVisibility);
     };
   }, []);
 
@@ -145,6 +165,8 @@ function SculptedGlassLayer({
         <img
           src={LIGHT_WALLPAPER}
           alt=""
+          decoding="async"
+          fetchPriority={isDark ? 'low' : 'high'}
           className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-700 ease-out ${
             isDark ? 'opacity-0' : 'opacity-100'
           }`}
@@ -152,6 +174,8 @@ function SculptedGlassLayer({
         <img
           src={DARK_WALLPAPER}
           alt=""
+          decoding="async"
+          fetchPriority={isDark ? 'high' : 'low'}
           className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-700 ease-out ${
             isDark ? 'opacity-100' : 'opacity-0'
           }`}
@@ -213,9 +237,10 @@ function SpotlightGridCanvas({
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     let rafId = 0;
+    let running = !document.hidden;
     let width = window.innerWidth;
     let height = window.innerHeight;
-    let dpr = Math.min(2, window.devicePixelRatio || 1);
+    let dpr = Math.min(1.5, window.devicePixelRatio || 1);
 
     let curAccent: RGB = { ...targetRef.current.accent };
     let curSecondary: RGB = { ...targetRef.current.secondary };
@@ -229,7 +254,7 @@ function SpotlightGridCanvas({
     const ripples: Ripple[] = [];
 
     const resize = () => {
-      dpr = Math.min(2, window.devicePixelRatio || 1);
+      dpr = Math.min(1.5, window.devicePixelRatio || 1);
       width = window.innerWidth;
       height = window.innerHeight;
       canvas.width = Math.round(width * dpr);
@@ -327,6 +352,19 @@ function SpotlightGridCanvas({
       );
       const baseAlpha = lerp(0.18, 0.2, curDark);
       const influenceRadius = 240;
+      const influenceRadiusSq = influenceRadius * influenceRadius;
+      const activeRipples = ripples.map((rip) => {
+        const age = (now - rip.bornAt) / 1000;
+        const ripRadius = age * 460;
+        return {
+          x: rip.x,
+          y: rip.y,
+          ripRadius,
+          minSq: Math.max(0, ripRadius - 68) ** 2,
+          maxSq: (ripRadius + 68) ** 2,
+          fade: Math.max(0, 1 - age / 1.65),
+        };
+      });
 
       // Batch all calm resting dots into a single draw call for locked 60fps
       ctx.fillStyle = rgba(neutralDot, baseAlpha);
@@ -335,18 +373,20 @@ function SpotlightGridCanvas({
 
       for (let r = 0; r < rows; r++) {
         const by = offsetY + r * spacing;
+        const dy = by - smoothY;
+        const dySq = dy * dy;
         for (let c = 0; c < cols; c++) {
           const bx = offsetX + c * spacing;
           const dx = bx - smoothX;
-          const dy = by - smoothY;
-          const dist = Math.hypot(dx, dy);
+          const distSq = dx * dx + dySq;
 
           let proximity = 0;
           let dispX = 0;
           let dispY = 0;
           let waveBoost = 0;
 
-          if (dist < influenceRadius && dist > 0.001) {
+          if (distSq < influenceRadiusSq && distSq > 0.000001) {
+            const dist = Math.sqrt(distSq);
             const norm = 1 - dist / influenceRadius;
             proximity = norm * norm;
             const push = Math.sin(norm * Math.PI) * 5.2;
@@ -354,17 +394,16 @@ function SpotlightGridCanvas({
             dispY = (dy / dist) * push;
           }
 
-          for (let i = 0; i < ripples.length; i++) {
-            const rip = ripples[i];
-            const age = (now - rip.bornAt) / 1000;
-            const ripRadius = age * 460;
+          for (let i = 0; i < activeRipples.length; i++) {
+            const rip = activeRipples[i];
             const rdx = bx - rip.x;
             const rdy = by - rip.y;
-            const rdist = Math.hypot(rdx, rdy);
-            const band = Math.abs(rdist - ripRadius);
-            if (band < 68 && rdist > 0.001) {
-              const fade = Math.max(0, 1 - age / 1.65);
-              const strength = (1 - band / 68) * fade;
+            const rdistSq = rdx * rdx + rdy * rdy;
+            if (rdistSq < rip.minSq || rdistSq > rip.maxSq || rdistSq <= 0.000001) continue;
+            const rdist = Math.sqrt(rdistSq);
+            const band = Math.abs(rdist - rip.ripRadius);
+            if (band < 68) {
+              const strength = (1 - band / 68) * rip.fade;
               waveBoost = Math.max(waveBoost, strength);
               dispX += (rdx / rdist) * strength * 4.5;
               dispY += (rdy / rdist) * strength * 4.5;
@@ -403,14 +442,29 @@ function SpotlightGridCanvas({
         ctx.fill();
       }
 
-      if (!prefersReduced) {
+      if (!prefersReduced && running) {
         rafId = requestAnimationFrame(draw);
+      } else {
+        rafId = 0;
       }
     };
 
+    const onVisibility = () => {
+      running = !document.hidden;
+      if (running && !prefersReduced && !rafId) {
+        rafId = requestAnimationFrame(draw);
+      } else if (!running && rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    };
+
+    document.addEventListener('visibilitychange', onVisibility);
     draw(performance.now());
     return () => {
+      running = false;
       cancelAnimationFrame(rafId);
+      document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('resize', resize);
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerdown', onPointerDown);
@@ -463,6 +517,7 @@ function FluidMeshCanvas({
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     let rafId = 0;
+    let running = !document.hidden;
     let width = 320;
     let height = 200;
     let curAccent: RGB = { ...targetRef.current.accent };
@@ -542,12 +597,29 @@ function FluidMeshCanvas({
       }
 
       ctx.globalCompositeOperation = 'source-over';
-      if (!prefersReduced) rafId = requestAnimationFrame(draw);
+      if (!prefersReduced && running) {
+        rafId = requestAnimationFrame(draw);
+      } else {
+        rafId = 0;
+      }
     };
 
+    const onVisibility = () => {
+      running = !document.hidden;
+      if (running && !prefersReduced && !rafId) {
+        rafId = requestAnimationFrame(draw);
+      } else if (!running && rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    };
+
+    document.addEventListener('visibilitychange', onVisibility);
     draw(performance.now());
     return () => {
+      running = false;
       cancelAnimationFrame(rafId);
+      document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('resize', resize);
       window.removeEventListener('pointermove', onMove);
     };

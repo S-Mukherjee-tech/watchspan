@@ -33,17 +33,30 @@ function checkRateLimit(ip: string): boolean {
   return true;
 }
 
+const PAGE_CSP =
+  "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: https://*.ytimg.com https://*.ggpht.com https://*.googleusercontent.com; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'";
+const API_CSP = "default-src 'none'; base-uri 'none'; form-action 'none'";
+const MAX_URL_LENGTH = 500;
+
 async function startServer() {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
 
-  // Baseline security headers
-  app.use((_req, res, next) => {
+  // Security headers (iframe-safe: no X-Frame-Options or frame-ancestors 'none')
+  app.use((req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     res.setHeader('X-Permitted-Cross-Domain-Policies', 'none');
     res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+    res.setHeader(
+      'Content-Security-Policy',
+      req.path.startsWith('/api/') ? API_CSP : PAGE_CSP
+    );
+    if (isProduction) {
+      res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    }
     next();
   });
 
@@ -62,9 +75,18 @@ async function startServer() {
       return;
     }
 
-    const rawUrl = req.body && typeof req.body.url === 'string' ? req.body.url : '';
+    if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) {
+      res.status(400).json({ error: 'Invalid request body. Expected a JSON object.' });
+      return;
+    }
+
+    const rawUrl = typeof req.body.url === 'string' ? req.body.url : '';
     if (!rawUrl.trim()) {
       res.status(400).json({ error: 'Please paste a YouTube playlist link to analyze.' });
+      return;
+    }
+    if (rawUrl.trim().length > MAX_URL_LENGTH) {
+      res.status(400).json({ error: 'The URL provided is too long.' });
       return;
     }
 

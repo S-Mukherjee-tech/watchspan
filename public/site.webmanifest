@@ -1,0 +1,17 @@
+{
+  "name": "WatchSpan — YouTube Playlist Duration Analyzer",
+  "short_name": "WatchSpan",
+  "description": "Calculate total YouTube playlist length, average video duration, most-viewed video, and watch times from 0.5x to 3x speed.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#060a16",
+  "theme_color": "#060a16",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

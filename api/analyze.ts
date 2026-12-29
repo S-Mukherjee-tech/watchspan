@@ -4,10 +4,15 @@ const SECURITY_HEADERS = {
   'Content-Type': 'application/json; charset=utf-8',
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'strict-origin-when-cross-origin',
+  'X-Permitted-Cross-Domain-Policies': 'none',
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+  'Cross-Origin-Resource-Policy': 'same-origin',
+  'Content-Security-Policy': "default-src 'none'; base-uri 'none'; form-action 'none'",
   'Cache-Control': 'no-store',
 };
 
 const MAX_BODY_BYTES = 16 * 1024;
+const MAX_URL_LENGTH = 500;
 const RATE_WINDOW_MS = 60_000;
 const RATE_MAX_REQUESTS = 30;
 const rateBucket = new Map<string, { count: number; resetAt: number }>();
@@ -64,16 +69,23 @@ export async function POST(request: Request): Promise<Response> {
     return jsonResponse({ error: 'Unable to read request body.' }, 400);
   }
 
-  let parsed: { url?: unknown } | null = null;
+  let parsed: unknown = null;
   try {
-    parsed = JSON.parse(rawText) as { url?: unknown };
+    parsed = JSON.parse(rawText);
   } catch {
     return jsonResponse({ error: 'Invalid JSON request body.' }, 400);
   }
 
-  const rawUrl = parsed && typeof parsed.url === 'string' ? parsed.url : '';
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return jsonResponse({ error: 'Invalid request body. Expected a JSON object.' }, 400);
+  }
+
+  const rawUrl = typeof (parsed as { url?: unknown }).url === 'string' ? (parsed as { url: string }).url : '';
   if (!rawUrl.trim()) {
     return jsonResponse({ error: 'Please paste a YouTube playlist link to analyze.' }, 400);
+  }
+  if (rawUrl.trim().length > MAX_URL_LENGTH) {
+    return jsonResponse({ error: 'The URL provided is too long.' }, 400);
   }
 
   try {

@@ -3,18 +3,97 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#060a16" />
+    <title>WatchSpan — YouTube Playlist Duration &amp; Speed Calculator</title>
+    <meta name="description" content="Calculate total YouTube playlist length, average video duration, most-viewed video, and watch times from 0.5× to 3× speed with clean charts and exports." />
+    <meta name="keywords" content="youtube playlist length calculator, playlist duration analyzer, youtube watch time calculator, playback speed calculator, playlist runtime tool" />
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
+    <meta name="application-name" content="WatchSpan" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#060a16" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#e6effc" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/favicon.svg" />
-    <title>WatchSpan — YouTube Playlist Duration Analyzer</title>
-    <meta name="description" content="Analyze any YouTube playlist for total duration, average video length, most popular video, playback speed times, visual insights, and clean exports." />
-    <meta property="og:title" content="WatchSpan — YouTube Playlist Duration Analyzer" />
-    <meta property="og:description" content="Analyze any YouTube playlist for total duration, average video length, most popular video, playback speed times, visual insights, and clean exports." />
+    <link rel="manifest" href="/site.webmanifest" />
+
+    <!-- Open Graph / Social Sharing -->
     <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="WatchSpan" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:title" content="WatchSpan — YouTube Playlist Duration &amp; Speed Calculator" />
+    <meta property="og:description" content="Calculate total YouTube playlist length, average video duration, most-viewed video, and watch times from 0.5× to 3× speed with clean charts and exports." />
+    <meta property="og:image" content="/src/assets/images/wallpaper_liquid_dark_1797706379465.jpg" />
+    <meta property="og:image:alt" content="WatchSpan YouTube playlist duration analyzer backdrop" />
+
+    <!-- Twitter / X Card -->
     <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="WatchSpan — YouTube Playlist Duration &amp; Speed Calculator" />
+    <meta name="twitter:description" content="Calculate total YouTube playlist length, average video duration, most-viewed video, and watch times from 0.5× to 3× speed with clean charts and exports." />
+    <meta name="twitter:image" content="/src/assets/images/wallpaper_liquid_dark_1797706379465.jpg" />
+    <meta name="twitter:image:alt" content="WatchSpan YouTube playlist duration analyzer backdrop" />
+
+    <!-- Structured Data (JSON-LD) -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebApplication",
+            "name": "WatchSpan",
+            "applicationCategory": "UtilitiesApplication",
+            "operatingSystem": "Web",
+            "description": "Calculate total YouTube playlist length, average video duration, most-viewed video, and watch times from 0.5× to 3× speed with clean charts and exports.",
+            "offers": {
+              "@type": "Offer",
+              "price": "0",
+              "priceCurrency": "USD"
+            },
+            "featureList": [
+              "Total YouTube playlist duration breakdown in days, hours, minutes, and seconds",
+              "Interactive playback speed calculator from 0.5× to 3.0×",
+              "Most-viewed video, average, median, shortest, and longest runtime stats",
+              "Interactive length distribution, cumulative time, and top-viewed charts",
+              "Filter, search, sort, and include/exclude individual videos or ranges",
+              "Export playlist reports as CSV, JSON, Markdown, plain text, or print"
+            ]
+          },
+          {
+            "@type": "FAQPage",
+            "mainEntity": [
+              {
+                "@type": "Question",
+                "name": "How do I calculate the total length of a YouTube playlist?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Paste any public or unlisted YouTube playlist URL or playlist ID into WatchSpan and click Analyze to instantly view the total runtime, average and median duration, most-viewed video, and completion times at custom playback speeds."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Can WatchSpan calculate watch time at 1.5× or 2× speed?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Yes. Use the playback speed slider or preset chips to recalculate total runtime, estimated finish time, and time saved for any speed between 0.5× and 3.0×."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Are my playlists or viewing history stored on a server?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "No user accounts or cloud history are stored. Analyzed playlists are cached only briefly in memory for faster repeat lookups, while your recent history and theme preferences stay locally in your browser."
+                }
+              }
+            ]
+          }
+        ]
+      }
+    </script>
+
+    <!-- Fonts (JetBrains Mono removed to save an extra network request) -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Outfit:wght@600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=Inter:wght@400;500;600;700&family=Outfit:wght@600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+
+    <!-- Sync initial theme and canonical/og:url tags without hardcoding deployment domain -->
     <script>
       (function () {
         try {
@@ -24,6 +103,17 @@
         } catch (e) {
           document.documentElement.classList.add('dark');
         }
+        try {
+          var canonicalUrl = window.location.origin + window.location.pathname;
+          var link = document.createElement('link');
+          link.setAttribute('rel', 'canonical');
+          link.setAttribute('href', canonicalUrl);
+          document.head.appendChild(link);
+          var ogUrl = document.createElement('meta');
+          ogUrl.setAttribute('property', 'og:url');
+          ogUrl.setAttribute('content', canonicalUrl);
+          document.head.appendChild(ogUrl);
+        } catch (e) {}
       })();
     </script>
   </head>
@@ -32,4 +122,3 @@
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
-

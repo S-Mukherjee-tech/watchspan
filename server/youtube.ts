@@ -6,6 +6,14 @@ const ALLOWED_YOUTUBE_HOSTS = new Set([
   'youtu.be',
 ]);
 
+const ALLOWED_UPSTREAM_HOSTS = new Set([
+  'www.youtube.com',
+  'youtube.com',
+  'm.youtube.com',
+  'music.youtube.com',
+  'www.googleapis.com',
+]);
+
 const PLAYLIST_ID_RE = /^[A-Za-z0-9_-]{10,64}$/;
 const VIDEO_ID_RE = /^[A-Za-z0-9_-]{6,20}$/;
 
@@ -146,6 +154,7 @@ function sanitizeThumbnailUrl(raw: unknown): string | null {
   try {
     const u = new URL(raw.startsWith('//') ? `https:${raw}` : raw);
     if (u.protocol !== 'https:') return null;
+    if (u.username || u.password) return null;
     const h = u.hostname.toLowerCase();
     if (
       h.endsWith('.ytimg.com') ||
@@ -259,10 +268,41 @@ async function fetchTextWithLimit(
   options: RequestInit,
   maxBytes: number
 ): Promise<string> {
+  let initialParsed: URL;
+  try {
+    initialParsed = new URL(url);
+  } catch {
+    throw new Error('Blocked invalid upstream URL.');
+  }
+  if (
+    initialParsed.protocol !== 'https:' ||
+    initialParsed.username ||
+    initialParsed.password ||
+    !ALLOWED_UPSTREAM_HOSTS.has(initialParsed.hostname.toLowerCase())
+  ) {
+    throw new Error('Blocked disallowed upstream host.');
+  }
+
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   try {
     const res = await fetch(url, { ...options, signal: controller.signal, redirect: 'follow' });
+    if (res.url) {
+      let finalParsed: URL;
+      try {
+        finalParsed = new URL(res.url);
+      } catch {
+        throw new Error('Blocked invalid upstream redirect URL.');
+      }
+      if (
+        finalParsed.protocol !== 'https:' ||
+        finalParsed.username ||
+        finalParsed.password ||
+        !ALLOWED_UPSTREAM_HOSTS.has(finalParsed.hostname.toLowerCase())
+      ) {
+        throw new Error('Blocked redirect to disallowed upstream host.');
+      }
+    }
     if (!res.ok) {
       throw new Error(`Upstream request failed with status ${res.status}`);
     }

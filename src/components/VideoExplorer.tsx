@@ -1,5 +1,5 @@
 import { ArrowUpDown, ExternalLink, Search } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { memo, useEffect, useMemo, useState } from 'react';
 import type { PlaylistVideo } from '../types/playlist';
 import {
   formatClock,
@@ -22,7 +22,9 @@ interface VideoExplorerProps {
 type SortKey = 'order' | 'duration-desc' | 'duration-asc' | 'views-desc';
 type LengthFilter = 'all' | 'short' | 'medium' | 'long';
 
-export function VideoExplorer({
+const INITIAL_VISIBLE_ROWS = 60;
+
+export const VideoExplorer = memo(function VideoExplorer({
   videos,
   excludedIds,
   onToggleVideo,
@@ -36,6 +38,17 @@ export function VideoExplorer({
   const [lengthFilter, setLengthFilter] = useState<LengthFilter>('all');
   const [rangeStart, setRangeStart] = useState('1');
   const [rangeEnd, setRangeEnd] = useState(String(videos.length));
+  const [visibleLimit, setVisibleLimit] = useState(INITIAL_VISIBLE_ROWS);
+
+  useEffect(() => {
+    setRangeStart('1');
+    setRangeEnd(String(videos.length));
+    setVisibleLimit(INITIAL_VISIBLE_ROWS);
+  }, [videos]);
+
+  useEffect(() => {
+    setVisibleLimit(INITIAL_VISIBLE_ROWS);
+  }, [query, sortKey, lengthFilter]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -58,6 +71,12 @@ export function VideoExplorer({
       return a.index - b.index;
     });
   }, [videos, query, sortKey, lengthFilter]);
+
+  const visibleVideos = useMemo(
+    () => filtered.slice(0, visibleLimit),
+    [filtered, visibleLimit]
+  );
+  const remainingCount = Math.max(0, filtered.length - visibleVideos.length);
 
   const applyRange = (e: React.FormEvent) => {
     e.preventDefault();
@@ -205,7 +224,7 @@ export function VideoExplorer({
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-900/[0.05] dark:divide-white/[0.06]">
-            {filtered.map((video) => {
+            {visibleVideos.map((video) => {
               const excluded = excludedIds.has(video.id);
               const safeUrl = safeYoutubeUrl(video.url);
               return (
@@ -285,6 +304,25 @@ export function VideoExplorer({
           </tbody>
         </table>
       </div>
+
+      {remainingCount > 0 && (
+        <div className="no-print mt-5 flex flex-wrap items-center justify-center gap-2.5 border-t border-slate-900/[0.06] pt-5 dark:border-white/[0.08]">
+          <button
+            type="button"
+            onClick={() => setVisibleLimit((prev) => prev + INITIAL_VISIBLE_ROWS)}
+            className="glass-chip rounded-full px-4 py-2 text-xs font-medium text-slate-800 dark:text-slate-100"
+          >
+            Show {Math.min(INITIAL_VISIBLE_ROWS, remainingCount)} more
+          </button>
+          <button
+            type="button"
+            onClick={() => setVisibleLimit(filtered.length)}
+            className="rounded-full px-3.5 py-2 text-xs font-medium accent-text hover:underline"
+          >
+            Show all {filtered.length} videos
+          </button>
+        </div>
+      )}
     </section>
   );
-}
+});
